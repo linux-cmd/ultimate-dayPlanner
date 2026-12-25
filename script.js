@@ -1,16 +1,15 @@
-// Utility function to format a Date object as YYYY-MM-DD
+// Use the local calendar day. Midnight in Tokyo is still yesterday in UTC.
 function formatDate(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-// Global Variables and Data
 const today = new Date();
 let currentMonth = today.getMonth();
 let currentYear = today.getFullYear();
 
-// Preserve the existing data keys. A bad or blocked store never overwrites its old value.
+// If saved data won't load, leave the original in storage.
 const blockedKeys = new Set();
 const storageWarning = document.getElementById('storage-warning');
 
@@ -105,7 +104,7 @@ function deleteTask(list, task) {
   renderTaskLists();
 }
 
-// CALENDAR VIEW FUNCTIONS
+// Monthly calendar
 function renderCalendarView() {
   calendarGridEl.innerHTML = '';
   monthYearEl.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
@@ -123,7 +122,6 @@ function renderCalendarView() {
     blankCell.className = 'day-cell';
     calendarGridEl.appendChild(blankCell);
   }
-  // Day cells
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(currentYear, currentMonth, day);
     const dateStr = formatDate(date);
@@ -131,15 +129,12 @@ function renderCalendarView() {
     cell.className = 'day-cell';
     cell.dataset.date = dateStr;
     if (dateStr === formatDate(today)) cell.classList.add('today');
-    // Day header
     const header = document.createElement('div');
     header.className = 'day-header';
     header.textContent = day;
     cell.appendChild(header);
-    // Content: events and tasks (filtered if starred only)
     const content = document.createElement('div');
     content.className = 'cell-content';
-    // Events
     if (events[dateStr]) {
       events[dateStr].slice()
         .sort((a, b) => a.start.localeCompare(b.start))
@@ -183,7 +178,7 @@ function renderCalendarView() {
   }
 }
 
-// TASKS VIEW FUNCTIONS
+// Task lists
 function renderTaskLists() {
   // Populate task list select options in task modal
   taskListSelect.innerHTML = '';
@@ -209,7 +204,6 @@ function renderTaskLists() {
         star.setAttribute('aria-label', 'Starred list');
         header.appendChild(star);
       }
-      // Add delete button for list
       const delListBtn = document.createElement('button');
       delListBtn.className = 'list-delete-btn';
       delListBtn.textContent = 'Delete List';
@@ -246,7 +240,6 @@ function renderTaskLists() {
         const span = document.createElement('span');
         span.textContent = task.desc;
         li.appendChild(span);
-        // Star toggle for task
         const starBtn = document.createElement('button');
         starBtn.className = 'star-btn';
         starBtn.textContent = task.starred ? '★' : '☆';
@@ -258,7 +251,6 @@ function renderTaskLists() {
           renderTaskLists();
         });
         li.appendChild(starBtn);
-        // Delete button for task
         const delBtn = document.createElement('button');
         delBtn.className = 'delete-btn';
         delBtn.textContent = 'Delete';
@@ -299,8 +291,7 @@ function renderTaskLists() {
     });
 }
 
-// Modal Form Handling - 
-// Event Form Submission
+// Save events, tasks, and lists
 eventForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const date = eventDateInput.value;
@@ -329,7 +320,6 @@ eventForm.addEventListener('submit', (e) => {
   renderCalendarView();
 });
 
-// Task Form Submission
 taskForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const listId = taskListSelect.value;
@@ -347,7 +337,6 @@ taskForm.addEventListener('submit', (e) => {
   renderTaskLists();
 });
 
-// New List Form Submission
 newListForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const name = listNameInput.value.trim();
@@ -364,7 +353,7 @@ newListForm.addEventListener('submit', (e) => {
   renderTaskLists();
 });
 
-// Navigation and Button Event Listeners
+// Navigation
 navCalendarBtn.addEventListener('click', () => {
   currentView = 'calendar';
   calendarViewEl.style.display = 'block';
@@ -423,7 +412,6 @@ toggleStarredBtn.addEventListener('click', () => {
   }
 });
 
-// Inital Render
 if (currentView === 'calendar') {
   renderCalendarView();
 } else {
