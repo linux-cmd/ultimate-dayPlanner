@@ -32,7 +32,6 @@ header h1 {
   font-size: 28px;
   letter-spacing: 1px;
   color: #e8eaed;
-  cursor: pointer;
 }
 nav button {
   margin: 0 5px;
@@ -79,7 +78,7 @@ nav button:hover {
 }
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
 .day-cell {
@@ -109,7 +108,7 @@ nav button:hover {
   padding: 2px 4px;
   margin: 2px 0;
   border-radius: 3px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   transition: background 0.3s;
 }
 .event-item:hover, .task-item:hover {
@@ -225,39 +224,21 @@ nav button:hover {
   margin-right: 8px;
 }
 
-/* Completed Task Animation */
-@keyframes taskComplete {
-  0% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.2); opacity: 0.8; }
-  100% { transform: scale(0); opacity: 0; }
-}
-.completed-animation {
-  animation: taskComplete 0.5s forwards;
-}
-
 /* MODAL STYLES */
 .modal {
-  display: none;
-  position: fixed;
-  z-index: 200;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  overflow-y: auto;
-  background-color: rgba(0,0,0,0.8);
-  animation: fadeIn 0.3s;
-}
-.modal-content {
-  background-color: #303134;
-  margin: 5% auto;
-  padding: 20px;
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 24px), 500px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  border: 1px solid #5f6368;
   border-radius: 10px;
-  width: 90%;
-  max-width: 500px;
-  position: relative;
-  box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+  background: #303134;
+  color: #e8eaed;
 }
+.modal::backdrop { background-color: rgba(0, 0, 0, .8); }
+.modal-content { padding: 20px; }
+
 .modal-content h3 {
   text-align: center;
   margin-bottom: 15px;
@@ -304,17 +285,42 @@ nav button:hover {
 .modal-content button:hover {
   background: linear-gradient(45deg, #357ae8, #2a65c7);
 }
-.close-btn {
+.modal-content .close-btn {
   position: absolute;
-  right: 15px;
-  top: 15px;
-  font-size: 28px;
-  cursor: pointer;
-  color: #e8eaed;
+  right: 10px;
+  top: 8px;
+  width: auto;
+  padding: 0 8px;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1.25;
 }
 
 /* Animations */
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.app-note { padding: 10px 15px 0; font-size: 14px; color: #bdc1c6; }
+.storage-warning, .form-error { color: #fbb7b0; }
+.form-error { margin-bottom: 10px; }
+nav, .calendar-controls, .tasks-header, .tasks-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendar-scroll { overflow-x: auto; padding: 3px; }
+.calendar-grid { min-width: 560px; }
+.weekday { text-align: center; font-size: .85rem; color: #bdc1c6; }
+.today { border-color: #8ab4f8; }
+.event-delete { display: block; margin: 3px 0 0; }
+.list-card { width: min(100%, 300px); }
+.list-card h3, .task-list li { gap: 6px; overflow-wrap: anywhere; }
+.task-list li span { flex: 1; min-width: 0; }
+button:focus-visible, .calendar-scroll:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
+@media (max-width: 600px) {
+  header { align-items: flex-start; flex-direction: column; gap: 12px; padding: 12px; }
+  header h1 { font-size: 21px; }
+  nav button { margin: 0; }
+  .view-mode { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
 }
