@@ -3,31 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ultimate Dark Planner</title>
+  <title>Ultimate Day Planner</title>
   <link rel="icon" type="image/png" sizes="256x256" href="assets/favicon.png"/>
+  <meta name="description" content="A simple month calendar and task lists, stored in your browser.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-container">
     <header id="app-header">
-      <h1>Ultimate Dark Planner</h1>
-      <nav>
+      <h1>Ultimate Day Planner</h1>
+      <nav aria-label="Planner views">
         <button id="nav-calendar">Calendar</button>
         <button id="nav-tasks">Tasks</button>
-        <button id="toggle-starred">Show Starred</button>
+        <button id="toggle-starred" aria-pressed="false">Show Starred</button>
       </nav>
     </header>
+
+    <p class="app-note">Events and tasks stay in this browser. No sign-in or sync.</p>
+    <p id="storage-warning" class="app-note storage-warning" role="status" hidden></p>
+    <noscript><p class="app-note">Enable JavaScript to use the planner.</p></noscript>
 
     <!-- CALENDAR VIEW: Full-page calendar showing events and tasks -->
     <div id="calendar-view" class="view-mode">
       <div class="calendar-controls">
-        <button id="prev-month">&laquo;</button>
-        <span id="month-year"></span>
-        <button id="next-month">&raquo;</button>
+        <button id="prev-month" aria-label="Previous month">&laquo;</button>
+        <span id="month-year" aria-live="polite"></span>
+        <button id="next-month" aria-label="Next month">&raquo;</button>
         <button id="add-event-btn">+ Add Event</button>
       </div>
-      <div class="calendar-grid" id="calendar-grid">
-        <!-- Day cells will be generated here -->
+      <div class="calendar-scroll" role="region" aria-label="Monthly calendar" tabindex="0">
+        <div class="calendar-grid" id="calendar-grid"></div>
       </div>
     </div>
 
@@ -46,11 +51,11 @@
     </div>
 
     <!-- Modal for adding an Event -->
-    <div id="event-modal" class="modal">
+    <dialog id="event-modal" class="modal" aria-labelledby="event-title">
       <div class="modal-content">
-         <span class="close-btn" data-close="event-modal">&times;</span>
+         <button type="button" class="close-btn" data-close="event-modal" aria-label="Close dialog">&times;</button>
          <form id="event-form">
-           <h3>Add Event</h3>
+           <h3 id="event-title">Add Event</h3>
            <div class="form-group">
              <label for="event-date">Date:</label>
              <input type="date" id="event-date" required>
@@ -65,19 +70,23 @@
            </div>
            <div class="form-group">
              <label for="event-desc">Description:</label>
-             <textarea id="event-desc" rows="3" required></textarea>
+             <textarea id="event-desc" rows="3" maxlength="160" required></textarea>
            </div>
+           <div class="form-group">
+             <label><input type="checkbox" id="event-starred"> Star this event</label>
+           </div>
+           <p id="event-error" class="form-error" role="alert" hidden></p>
            <button type="submit">Save Event</button>
          </form>
       </div>
-    </div>
+    </dialog>
 
     <!-- Modal for adding a Task -->
-    <div id="task-modal" class="modal">
+    <dialog id="task-modal" class="modal" aria-labelledby="task-title">
       <div class="modal-content">
-         <span class="close-btn" data-close="task-modal">&times;</span>
+         <button type="button" class="close-btn" data-close="task-modal" aria-label="Close dialog">&times;</button>
          <form id="task-form">
-           <h3>Add Task</h3>
+           <h3 id="task-title">Add Task</h3>
            <div class="form-group">
              <label for="task-list">List:</label>
              <select id="task-list" required>
@@ -90,7 +99,7 @@
            </div>
            <div class="form-group">
              <label for="task-desc">Description:</label>
-             <textarea id="task-desc" rows="2" required></textarea>
+             <textarea id="task-desc" rows="2" maxlength="160" required></textarea>
            </div>
            <div class="form-group">
              <label for="task-starred">Starred Task:</label>
@@ -99,17 +108,17 @@
            <button type="submit">Save Task</button>
          </form>
       </div>
-    </div>
+    </dialog>
 
     <!-- Modal for adding a New List -->
-    <div id="new-list-modal" class="modal">
+    <dialog id="new-list-modal" class="modal" aria-labelledby="list-title">
       <div class="modal-content">
-         <span class="close-btn" data-close="new-list-modal">&times;</span>
+         <button type="button" class="close-btn" data-close="new-list-modal" aria-label="Close dialog">&times;</button>
          <form id="new-list-form">
-           <h3>Add New Task List</h3>
+           <h3 id="list-title">Add New Task List</h3>
            <div class="form-group">
              <label for="list-name">List Name:</label>
-             <input type="text" id="list-name" required>
+             <input type="text" id="list-name" maxlength="80" required>
            </div>
            <div class="form-group">
              <label for="list-starred">Starred List:</label>
@@ -118,7 +127,7 @@
            <button type="submit">Save List</button>
          </form>
       </div>
-    </div>
+    </dialog>
 
   </div>
   <script src="script.js"></script>

@@ -1,18 +1,55 @@
 // Utility function to format a Date object as YYYY-MM-DD
 function formatDate(date) {
-  return date.toISOString().split('T')[0];
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 // Global Variables and Data
-let today = new Date();
+const today = new Date();
 let currentMonth = today.getMonth();
 let currentYear = today.getFullYear();
 
+// Preserve the existing data keys. A bad or blocked store never overwrites its old value.
+const blockedKeys = new Set();
+const storageWarning = document.getElementById('storage-warning');
+
+function warnUnsaved() {
+  storageWarning.textContent = 'Browser storage is unavailable or unreadable. Changes may be lost when this page closes.';
+  storageWarning.hidden = false;
+}
+
+function loadStored(key, validEntry) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return Object.create(null);
+    const value = JSON.parse(raw);
+    if (!value || Array.isArray(value) || typeof value !== 'object' ||
+        !Object.entries(value).every(([id, entry]) => validEntry(entry, id))) throw new Error('Invalid storage');
+    return Object.assign(Object.create(null), value);
+  } catch {
+    blockedKeys.add(key);
+    warnUnsaved();
+    return Object.create(null);
+  }
+}
+
+function saveStored(key, data) {
+  if (blockedKeys.has(key)) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    warnUnsaved();
+  }
+}
+
 // Events stored by date (e.g., "2025-03-12")
-let events = JSON.parse(localStorage.getItem('events')) || {};
+const events = loadStored('events', (items, date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(items) &&
+  items.every(item => item && typeof item.start === 'string' && typeof item.end === 'string' && typeof item.desc === 'string'));
 // Task lists stored as an object keyed by list id.
 // Each list: { id, name, starred, items: [ {desc, date, done, starred} ] }
-let taskLists = JSON.parse(localStorage.getItem('taskLists')) || {};
+const taskLists = loadStored('taskLists', (list, id) => list && list.id === id && typeof list.name === 'string' &&
+  Array.isArray(list.items) && list.items.every(item => item && typeof item.desc === 'string' && typeof item.date === 'string'));
 
 // View state
 let currentView = 'calendar'; // 'calendar' or 'tasks'
@@ -41,6 +78,8 @@ const eventDateInput = document.getElementById('event-date');
 const eventStartInput = document.getElementById('event-start');
 const eventEndInput = document.getElementById('event-end');
 const eventDescInput = document.getElementById('event-desc');
+const eventStarredInput = document.getElementById('event-starred');
+const eventError = document.getElementById('event-error');
 
 const taskModal = document.getElementById('task-modal');
 const taskForm = document.getElementById('task-form');
@@ -54,28 +93,17 @@ const newListForm = document.getElementById('new-list-form');
 const listNameInput = document.getElementById('list-name');
 const listStarredInput = document.getElementById('list-starred');
 
-// Close modal buttons (using data-close attribute)
 document.querySelectorAll('.close-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const modalId = btn.getAttribute('data-close');
-    document.getElementById(modalId).style.display = 'none';
-  });
-});
-window.addEventListener('click', (e) => {
-  if (e.target.classList.contains('modal')) {
-    e.target.style.display = 'none';
-  }
+  btn.addEventListener('click', () => document.getElementById(btn.dataset.close).close());
 });
 
-// Easter Egg: Click header title 5 times to show a hidden message
-let headerClickCount = 0;
-document.getElementById('app-header').addEventListener('click', () => {
-  headerClickCount++;
-  if (headerClickCount === 50) {
-    alert("stop clicking. bro has negative aura. an actual aura deficit my guy");
-    headerClickCount = 0;
-  }
-});
+function deleteTask(list, task) {
+  const index = list.items.indexOf(task);
+  if (index === -1) return;
+  list.items.splice(index, 1);
+  saveStored('taskLists', taskLists);
+  renderTaskLists();
+}
 
 // CALENDAR VIEW FUNCTIONS
 function renderCalendarView() {
@@ -83,6 +111,12 @@ function renderCalendarView() {
   monthYearEl.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
   const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  for (const name of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+    const heading = document.createElement('div');
+    heading.className = 'weekday';
+    heading.textContent = name;
+    calendarGridEl.appendChild(heading);
+  }
   // Blank cells for first week
   for (let i = 0; i < firstDayIndex; i++) {
     const blankCell = document.createElement('div');
@@ -95,6 +129,8 @@ function renderCalendarView() {
     const dateStr = formatDate(date);
     const cell = document.createElement('div');
     cell.className = 'day-cell';
+    cell.dataset.date = dateStr;
+    if (dateStr === formatDate(today)) cell.classList.add('today');
     // Day header
     const header = document.createElement('div');
     header.className = 'day-header';
@@ -105,13 +141,26 @@ function renderCalendarView() {
     content.className = 'cell-content';
     // Events
     if (events[dateStr]) {
-      events[dateStr]
+      events[dateStr].slice()
         .sort((a, b) => a.start.localeCompare(b.start))
         .forEach(ev => {
           if (!showStarredOnly || (showStarredOnly && ev.starred)) {
             const evDiv = document.createElement('div');
             evDiv.className = 'event-item';
             evDiv.textContent = `${ev.start}-${ev.end}: ${ev.desc}`;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'delete-btn event-delete';
+            remove.textContent = 'Delete';
+            remove.setAttribute('aria-label', `Delete event: ${ev.desc}`);
+            remove.addEventListener('click', () => {
+              if (!confirm(`Delete event "${ev.desc}"?`)) return;
+              events[dateStr] = events[dateStr].filter(item => item !== ev);
+              if (!events[dateStr].length) delete events[dateStr];
+              saveStored('events', events);
+              renderCalendarView();
+            });
+            evDiv.appendChild(remove);
             content.appendChild(evDiv);
           }
         });
@@ -147,12 +196,19 @@ function renderTaskLists() {
   // Render each list as a card (filter starred if toggle is active)
   listsContainerEl.innerHTML = '';
   Object.values(taskLists)
-    .filter(list => !showStarredOnly || (showStarredOnly && list.starred))
+    .filter(list => !showStarredOnly || list.starred || list.items.some(task => task.starred))
     .forEach(list => {
       const card = document.createElement('div');
       card.className = 'list-card';
       const header = document.createElement('h3');
-      header.innerHTML = `${list.name} ${list.starred ? '<span class="star">&#9733;</span>' : ''}`;
+      header.textContent = list.name;
+      if (list.starred) {
+        const star = document.createElement('span');
+        star.className = 'star';
+        star.textContent = '★';
+        star.setAttribute('aria-label', 'Starred list');
+        header.appendChild(star);
+      }
       // Add delete button for list
       const delListBtn = document.createElement('button');
       delListBtn.className = 'list-delete-btn';
@@ -160,7 +216,7 @@ function renderTaskLists() {
       delListBtn.addEventListener('click', () => {
         if (confirm(`Delete list "${list.name}"? This cannot be undone.`)) {
           delete taskLists[list.id];
-          localStorage.setItem('taskLists', JSON.stringify(taskLists));
+          saveStored('taskLists', taskLists);
           renderTaskLists();
         }
       });
@@ -174,19 +230,16 @@ function renderTaskLists() {
       activeGroup.appendChild(activeHeader);
       const activeUl = document.createElement('ul');
       activeUl.className = 'task-list';
-      list.items.filter(task => !task.done).forEach((task, idx) => {
+      list.items.filter(task => !task.done && (!showStarredOnly || list.starred || task.starred)).forEach(task => {
         const li = document.createElement('li');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
-        checkbox.dataset.index = idx;
+        checkbox.setAttribute('aria-label', `Complete task: ${task.desc}`);
         checkbox.addEventListener('change', () => {
           if (checkbox.checked) {
-            li.classList.add('completed-animation');
-            setTimeout(() => {
-              task.done = true;
-              localStorage.setItem('taskLists', JSON.stringify(taskLists));
-              renderTaskLists();
-            }, 500);
+            task.done = true;
+            saveStored('taskLists', taskLists);
+            renderTaskLists();
           }
         });
         li.appendChild(checkbox);
@@ -197,9 +250,11 @@ function renderTaskLists() {
         const starBtn = document.createElement('button');
         starBtn.className = 'star-btn';
         starBtn.textContent = task.starred ? '★' : '☆';
+        starBtn.setAttribute('aria-label', `Star task: ${task.desc}`);
+        starBtn.setAttribute('aria-pressed', String(task.starred));
         starBtn.addEventListener('click', () => {
           task.starred = !task.starred;
-          localStorage.setItem('taskLists', JSON.stringify(taskLists));
+          saveStored('taskLists', taskLists);
           renderTaskLists();
         });
         li.appendChild(starBtn);
@@ -208,9 +263,7 @@ function renderTaskLists() {
         delBtn.className = 'delete-btn';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', () => {
-          list.items.splice(idx, 1);
-          localStorage.setItem('taskLists', JSON.stringify(taskLists));
-          renderTaskLists();
+          deleteTask(list, task);
         });
         li.appendChild(delBtn);
         activeUl.appendChild(li);
@@ -225,7 +278,7 @@ function renderTaskLists() {
       completedGroup.appendChild(completedHeader);
       const completedUl = document.createElement('ul');
       completedUl.className = 'task-list';
-      list.items.filter(task => task.done).forEach((task, idx) => {
+      list.items.filter(task => task.done && (!showStarredOnly || list.starred || task.starred)).forEach(task => {
         const li = document.createElement('li');
         li.className = 'task-item completed';
         const span = document.createElement('span');
@@ -235,10 +288,7 @@ function renderTaskLists() {
         delBtn.className = 'delete-btn';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', () => {
-          const index = list.items.findIndex(t => t === task);
-          list.items.splice(index, 1);
-          localStorage.setItem('taskLists', JSON.stringify(taskLists));
-          renderTaskLists();
+          deleteTask(list, task);
         });
         li.appendChild(delBtn);
         completedUl.appendChild(li);
@@ -261,12 +311,21 @@ eventForm.addEventListener('submit', (e) => {
     alert('Please fill in all fields.');
     return;
   }
+  if (end <= start) {
+    eventError.textContent = 'End time must be after start time.';
+    eventError.hidden = false;
+    eventEndInput.focus();
+    return;
+  }
+  eventError.hidden = true;
   if (!events[date]) events[date] = [];
-  // Optionally, you could add a starred property for events here.
-  events[date].push({ start, end, desc, starred: false });
-  localStorage.setItem('events', JSON.stringify(events));
+  events[date].push({ start, end, desc, starred: eventStarredInput.checked });
+  saveStored('events', events);
   eventForm.reset();
-  eventModal.style.display = 'none';
+  eventModal.close();
+  const [year, month] = date.split('-').map(Number);
+  currentYear = year;
+  currentMonth = month - 1;
   renderCalendarView();
 });
 
@@ -282,9 +341,9 @@ taskForm.addEventListener('submit', (e) => {
     return;
   }
   taskLists[listId].items.push({ desc, date: dueDate, done: false, starred });
-  localStorage.setItem('taskLists', JSON.stringify(taskLists));
+  saveStored('taskLists', taskLists);
   taskForm.reset();
-  taskModal.style.display = 'none';
+  taskModal.close();
   renderTaskLists();
 });
 
@@ -299,9 +358,9 @@ newListForm.addEventListener('submit', (e) => {
   }
   const id = 'list-' + Date.now();
   taskLists[id] = { id, name, starred, items: [] };
-  localStorage.setItem('taskLists', JSON.stringify(taskLists));
+  saveStored('taskLists', taskLists);
   newListForm.reset();
-  newListModal.style.display = 'none';
+  newListModal.close();
   renderTaskLists();
 });
 
@@ -335,22 +394,28 @@ document.getElementById('next-month').addEventListener('click', () => {
   renderCalendarView();
 });
 addEventBtn.addEventListener('click', () => {
-  eventModal.style.display = 'block';
+  eventError.hidden = true;
+  if (!eventDateInput.value) {
+    eventDateInput.value = currentYear === today.getFullYear() && currentMonth === today.getMonth()
+      ? formatDate(today) : formatDate(new Date(currentYear, currentMonth, 1));
+  }
+  eventModal.showModal();
 });
 addTaskBtn.addEventListener('click', () => {
   if (Object.keys(taskLists).length === 0) {
     alert('Please add a task list first.');
     return;
   }
-  taskModal.style.display = 'block';
+  taskModal.showModal();
 });
 addListBtn.addEventListener('click', () => {
-  newListModal.style.display = 'block';
+  newListModal.showModal();
 });
 // Toggle starred filter (for both events and lists/tasks)
 toggleStarredBtn.addEventListener('click', () => {
   showStarredOnly = !showStarredOnly;
   toggleStarredBtn.textContent = showStarredOnly ? 'Show All' : 'Show Starred';
+  toggleStarredBtn.setAttribute('aria-pressed', String(showStarredOnly));
   if (currentView === 'calendar') {
     renderCalendarView();
   } else {
